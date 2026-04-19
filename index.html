@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Comunicado de Vacinação</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 100%);
+        }
+        
+        .pulse-animation {
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.5; }
+            80% { transform: scale(1.2); opacity: 0; }
+            100% { transform: scale(1.2); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-gray-800">
+
+    <div class="max-w-3xl w-full bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
+        <!-- Header -->
+        <div class="bg-blue-600 p-6 text-white text-center relative overflow-hidden shrink-0">
+            <div class="relative z-10 flex flex-col items-center">
+                <i data-lucide="shield-check" class="w-12 h-12 mb-2"></i>
+                <h1 class="text-2xl font-semibold">Comunicado de Utilidade Pública</h1>
+                <p class="text-blue-200 text-sm mt-1">Ato de Amor à Vida</p>
+            </div>
+            <!-- Decorative circles -->
+            <div class="absolute -top-10 -left-10 w-32 h-32 bg-blue-500 rounded-full opacity-50"></div>
+            <div class="absolute -bottom-10 -right-10 w-32 h-32 bg-blue-500 rounded-full opacity-50"></div>
+        </div>
+
+        <!-- Aviso Modo Local (Oculto por padrão) -->
+        <div id="aviso-modo-local" class="hidden bg-yellow-50 p-3 border-b border-yellow-200 text-yellow-800 text-xs text-center flex-col sm:flex-row items-center justify-center gap-2 shrink-0">
+            <i data-lucide="alert-triangle" class="w-4 h-4 text-yellow-600"></i>
+            <span><strong>Aviso:</strong> A tabela "comunicados" não foi encontrada. O aplicativo está a funcionar em modo local.</span>
+        </div>
+
+        <!-- Área de Adição de Novo Comunicado -->
+        <div class="bg-gray-50 p-4 border-b border-gray-200 shrink-0">
+            <label for="novo-texto" class="block text-sm font-semibold text-gray-700 mb-2">Adicionar Novo Comunicado:</label>
+            <textarea id="novo-texto" rows="3" class="w-full p-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all resize-none text-gray-700 text-sm shadow-sm" placeholder="Digite ou cole o texto do novo comunicado aqui..."></textarea>
+            <div class="flex justify-end mt-2 gap-2">
+                <button id="btn-cancelar-edicao" onclick="cancelarEdicao()" class="hidden flex items-center gap-2 px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors font-medium text-sm shadow-sm">
+                    Cancelar
+                </button>
+                <button id="btn-adicionar" onclick="adicionarComunicado()" class="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium text-sm shadow-sm">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    Salvar na Lista
+                </button>
+            </div>
+        </div>
+
+        <!-- Lista de Comunicados (Scrollável) -->
+        <div id="lista-comunicados" class="p-4 md:p-6 space-y-4 overflow-y-auto bg-gray-50 flex-grow">
+            <!-- Os comunicados serão renderizados aqui via JavaScript -->
+            <div class="flex justify-center items-center h-full text-gray-500">
+                <i data-lucide="loader-2" class="w-6 h-6 animate-spin mr-2"></i> A carregar dados...
+            </div>
+        </div>
+
+        <!-- Controles Globais (Rodapé) -->
+        <div class="bg-white border-t border-gray-200 p-4 sm:p-6 flex flex-col sm:flex-row items-center justify-between gap-4 shrink-0">
+            <div id="status-container" class="flex items-center text-sm text-gray-500 gap-2">
+                <span id="status-text" class="flex items-center gap-2"><i data-lucide="volume-2" class="w-4 h-4"></i> Pronto para reproduzir</span>
+            </div>
+            
+            <div class="flex flex-wrap items-center gap-3">
+                <button id="btn-auto-play" onclick="toggleAutoPlay()" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors font-medium text-sm shadow-sm">
+                    <i data-lucide="repeat" class="w-4 h-4"></i>
+                    <span id="text-auto-play">Loop a cada 20 min</span>
+                </button>
+                <button id="global-stop-btn" onclick="stopAudio()" class="hidden flex items-center gap-2 px-6 py-2.5 rounded-lg bg-red-100 text-red-600 hover:bg-red-200 transition-colors font-medium text-sm shadow-sm">
+                    <i data-lucide="square" class="w-4 h-4 fill-current"></i>
+                    Parar Leitura
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Texto original inicial
+        const textoOriginal = `Atenção para este comunicado de utilidade pública: um verdadeiro ato de amor à vida.
+
+O outono já chegou, as temperaturas estão mudando, e com isso vem o nosso alerta para proteger quem a gente mais ama. Famílias, muita atenção: a Campanha de Vacinação está a todo vapor nos postos de saúde! E o chamado de hoje é muito especial para os nossos idosos com 60 anos ou mais e para as nossas crianças.
+
+As vacinas atualizadas contra a Gripe e contra a COVID-19 já estão disponíveis. E a grande notícia é que, segundo os protocolos atuais do Ministério da Saúde, não precisa escolher qual tomar primeiro. As vacinas são totalmente seguras e podem ser aplicadas no mesmo dia! É uma única ida ao posto e proteção em dobro para a sua família.
+
+A vacina da gripe protege contra as cepas mais recentes do vírus que circulam nesta época do ano. Já a dose atualizada da COVID-19 é fundamental para reforçar a imunidade dos nossos pequenos e dos nossos idosos, evitando casos graves.
+
+Não deixe para depois. Separe agora mesmo um documento de identidade com foto, o Cartão SUS e, claro, a Caderneta de Vacinação das crianças. Procure a Unidade Básica de Saúde mais próxima da sua casa.
+
+Vacina no braço é proteção, é carinho e é a garantia de que os momentos em família continuem cheios de alegria e muita saúde. Cuidem-se bem e vamos juntos fazer a nossa parte!`;
+
+        // --- CONFIGURAÇÃO DO SUPABASE ---
+        const supabaseUrl = 'https://tungohlzgmrzgushgbci.supabase.co';
+        const supabaseKey = 'sb_publishable_J6gv4N9uRQFLHr06e3GLAw_vAIt4lFs';
+        const supabaseClient = window.supabase.createClient(supabaseUrl, supabaseKey);
+
+        let comunicados = []; 
+        let currentIndex = -1;
+        let editingIndex = -1; 
+        let useLocalMode = false; // Flag para fallback caso a tabela não exista
+        
+        // --- VARIÁVEIS DO LOOP AUTOMÁTICO ---
+        let isAutoPlaying = false;
+        let autoPlayTimer = null;
+        let playlistIndex = 0;
+        const INTERVALO_LOOP_MS = 20 * 60 * 1000; 
+
+        // Renderiza a lista de comunicados
+        function renderLista() {
+            const container = document.getElementById('lista-comunicados');
+            container.innerHTML = '';
+            
+            if (comunicados.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 text-center py-4 text-sm">Nenhum comunicado encontrado.</p>';
+                return;
+            }
+
+            comunicados.forEach((item, index) => {
+                const texto = item.texto; 
+                const textoHTML = texto.split('\n').filter(p => p.trim() !== '').map(p => `<p>${p}</p>`).join('');
+                
+                const card = document.createElement('div');
+                card.id = `card-${index}`;
+                card.className = `p-5 rounded-xl border bg-white border-gray-200 shadow-sm transition-colors relative flex flex-col gap-4`;
+                
+                card.innerHTML = `
+                    <div class="text-gray-700 text-sm md:text-base leading-relaxed space-y-3">
+                        ${textoHTML}
+                    </div>
+                    <div class="flex flex-wrap justify-between items-center border-t border-gray-100 pt-3 gap-2 mt-auto">
+                        <div class="flex gap-2">
+                            <button onclick="editarComunicado(${index})" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors text-xs sm:text-sm bg-gray-100 text-gray-700 hover:bg-gray-200">
+                                <i data-lucide="edit" class="w-3.5 h-3.5"></i>
+                                Editar
+                            </button>
+                            <button onclick="excluirComunicado(${index})" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-medium transition-colors text-xs sm:text-sm bg-red-50 text-red-600 hover:bg-red-100">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                Excluir
+                            </button>
+                        </div>
+                        <button id="btn-play-${index}" onclick="toggleAudio(${index})" class="flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors text-sm bg-blue-100 text-blue-700 hover:bg-blue-200 ml-auto">
+                            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                            Ouvir
+                        </button>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+            
+            lucide.createIcons();
+            updateCardUI(); 
+        }
+
+        // Carregar comunicados do banco de dados
+        async function carregarComunicados() {
+            try {
+                const { data, error } = await supabaseClient
+                    .from('comunicados')
+                    .select('*')
+                    .order('created_at', { ascending: false });
+
+                if (error) {
+                    throw error;
+                }
+
+                if (data && data.length > 0) {
+                    comunicados = data;
+                } else {
+                    const { data: newData, error: insertError } = await supabaseClient
+                        .from('comunicados')
+                        .insert([{ texto: textoOriginal }])
+                        .select();
+                    
+                    if (!insertError && newData) {
+                        comunicados = newData;
+                    } else {
+                        throw insertError || new Error("Falha ao inserir registro inicial");
+                    }
+                }
+                
+                document.getElementById('aviso-modo-local').classList.add('hidden');
+                document.getElementById('aviso-modo-local').classList.remove('flex');
+                useLocalMode = false;
+
+            } catch (err) {
+                console.error("Erro ao conectar com Supabase:", err);
+                
+                useLocalMode = true;
+                comunicados = [{ id: 'default', texto: textoOriginal }];
+                
+                document.getElementById('aviso-modo-local').classList.remove('hidden');
+                document.getElementById('aviso-modo-local').classList.add('flex');
+            }
+            renderLista();
+        }
+
+        // Adiciona ou Atualiza um comunicado a partir do textarea
+        async function adicionarComunicado() {
+            const textarea = document.getElementById('novo-texto');
+            const texto = textarea.value.trim();
+            const btn = document.getElementById('btn-adicionar');
+            const btnTextoOriginal = btn.innerHTML;
+
+            if (texto === '') return;
+
+            if (useLocalMode) {
+                if (editingIndex !== -1) {
+                    comunicados[editingIndex].texto = texto;
+                    if (currentIndex === editingIndex) stopAudio();
+                    cancelarEdicao();
+                } else {
+                    comunicados.unshift({ id: Date.now(), texto });
+                    if (currentIndex !== -1) stopAudio();
+                    textarea.value = '';
+                }
+                renderLista();
+                return;
+            }
+
+            btn.innerHTML = '<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Salvando...';
+            btn.disabled = true;
+
+            try {
+                if (editingIndex !== -1) {
+                    const id = comunicados[editingIndex].id;
+                    if (id !== 'default') {
+                        const { error } = await supabaseClient.from('comunicados').update({ texto }).eq('id', id);
+                        if (error) throw error;
+                    }
+                    comunicados[editingIndex].texto = texto;
+                    if (currentIndex === editingIndex) stopAudio();
+                    cancelarEdicao();
+                } else {
+                    const { data, error } = await supabaseClient.from('comunicados').insert([{ texto }]).select();
+                    if (error) throw error;
+                    
+                    if (data && data.length > 0) {
+                        comunicados.unshift(data[0]);
+                    } else {
+                        comunicados.unshift({ id: Date.now(), texto });
+                    }
+                    
+                    if (currentIndex !== -1) stopAudio();
+                    textarea.value = '';
+                }
+            } catch (err) {
+                console.error("Erro ao salvar:", err);
+                alert("Erro ao salvar no banco de dados. Verifique a configuração e as permissões RLS do Supabase.");
+            }
+
+            btn.innerHTML = btnTextoOriginal;
+            btn.disabled = false;
+            renderLista();
+        }
+
+        function editarComunicado(index) {
+            if (isAutoPlaying) stopAutoPlay(); 
+            const textarea = document.getElementById('novo-texto');
+            textarea.value = comunicados[index].texto;
+            editingIndex = index;
+            
+            const btnAdicionar = document.getElementById('btn-adicionar');
+            btnAdicionar.innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Atualizar Comunicado';
+            btnAdicionar.className = "flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm shadow-sm";
+            
+            document.getElementById('btn-cancelar-edicao').classList.remove('hidden');
+            
+            textarea.focus();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            lucide.createIcons();
+        }
+
+        function cancelarEdicao() {
+            editingIndex = -1;
+            const textarea = document.getElementById('novo-texto');
+            textarea.value = '';
+            
+            const btnAdicionar = document.getElementById('btn-adicionar');
+            btnAdicionar.innerHTML = '<i data-lucide="plus-circle" class="w-4 h-4"></i> Salvar na Lista';
+            btnAdicionar.className = "flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-medium text-sm shadow-sm";
+            
+            document.getElementById('btn-cancelar-edicao').classList.add('hidden');
+            lucide.createIcons();
+        }
+
+        async function excluirComunicado(index) {
+            if (!confirm("Tem a certeza que deseja excluir este comunicado?")) return;
+            
+            if (isAutoPlaying) stopAutoPlay(); 
+            
+            if (currentIndex === index) {
+                stopAudio();
+            } else if (currentIndex > index) {
+                currentIndex--;
+            }
+
+            if (useLocalMode) {
+                comunicados.splice(index, 1);
+                if (editingIndex === index) cancelarEdicao();
+                else if (editingIndex > index) editingIndex--;
+                renderLista();
+                return;
+            }
+            
+            const id = comunicados[index].id;
+            try {
+                if (id !== 'default') {
+                    const { error } = await supabaseClient.from('comunicados').delete().eq('id', id);
+                    if (error) throw error;
+                }
+                comunicados.splice(index, 1);
+            } catch (err) {
+                console.error("Erro ao excluir:", err);
+                alert("Erro ao excluir do banco de dados. Verifique as permissões.");
+                return;
+            }
+            
+            if (editingIndex === index) {
+                cancelarEdicao();
+            } else if (editingIndex > index) {
+                editingIndex--;
+            }
+            
+            renderLista();
+        }
+
+        lucide.createIcons();
+        carregarComunicados(); 
+
+        // --- SISTEMA DE ÁUDIO ---
+        let synthesis = window.speechSynthesis;
+        let voices = [];
+        
+        let audioCtx;
+        let oscillators = [];
+        let mainGainNode;
+
+        // Globais para o novo sistema de chunks de áudio
+        let globalUtterances = [];
+        let currentChunkIndex = 0;
+        let isSpeakingChunk = false;
+
+        function initBackgroundMusic() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            if (mainGainNode) return;
+
+            mainGainNode = audioCtx.createGain();
+            mainGainNode.gain.value = 0.008; 
+            
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 400; 
+            
+            const lfo = audioCtx.createOscillator();
+            lfo.type = 'sine';
+            lfo.frequency.value = 0.05; 
+            const lfoGain = audioCtx.createGain();
+            lfoGain.gain.value = 150;
+            lfo.connect(lfoGain);
+            lfoGain.connect(filter.frequency);
+            lfo.start();
+            oscillators.push({ osc: lfo }); 
+
+            mainGainNode.connect(filter);
+            filter.connect(audioCtx.destination);
+
+            const frequencies = [130.81, 196.00, 261.63, 293.66, 329.63]; 
+            
+            frequencies.forEach((freq, index) => {
+                const osc = audioCtx.createOscillator();
+                osc.type = index % 2 === 0 ? 'triangle' : 'sine';
+                osc.frequency.value = freq;
+                osc.detune.value = (Math.random() - 0.5) * 8;
+
+                osc.connect(mainGainNode);
+                osc.start();
+                oscillators.push({ osc });
+            });
+        }
+
+        function stopBackgroundMusic() {
+            if (mainGainNode) {
+                mainGainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 1.0);
+                setTimeout(() => {
+                    oscillators.forEach(nodes => {
+                        try {
+                            nodes.osc.stop();
+                            nodes.osc.disconnect();
+                        } catch(e) {}
+                    });
+                    oscillators = [];
+                    if (mainGainNode) mainGainNode.disconnect();
+                    mainGainNode = null;
+                }, 2000); 
+            }
+        }
+
+        function populateVoices() {
+            voices = synthesis.getVoices();
+        }
+
+        if (speechSynthesis.onvoiceschanged !== undefined) {
+            speechSynthesis.onvoiceschanged = populateVoices;
+        }
+
+        function toggleAudio(index) {
+            if (isAutoPlaying) stopAutoPlay(); 
+
+            if (currentIndex === index) {
+                stopAudio(); 
+            } else {
+                playAudio(index); 
+            }
+        }
+
+        // Função para dividir texto longo em pedaços (evita travamentos na voz do navegador)
+        function chunkText(text) {
+            const paragraphs = text.split('\n').map(p => p.trim()).filter(p => p.length > 0);
+            const chunks = [];
+            
+            paragraphs.forEach(p => {
+                if (p.length > 200) {
+                    const sentences = p.match(/[^.!?]+[.!?]*/g) || [p];
+                    let currentChunk = "";
+                    sentences.forEach(s => {
+                        if (currentChunk.length + s.length > 200 && currentChunk.length > 0) {
+                            chunks.push(currentChunk.trim());
+                            currentChunk = "";
+                        }
+                        currentChunk += s;
+                    });
+                    if (currentChunk.trim().length > 0) {
+                        chunks.push(currentChunk.trim());
+                    }
+                } else {
+                    chunks.push(p);
+                }
+            });
+            
+            return chunks;
+        }
+
+        function playAudio(index, isFromAutoPlay = false) {
+            if (!synthesis) {
+                alert("O seu navegador não suporta a funcionalidade de leitura de texto.");
+                return;
+            }
+
+            synthesis.cancel();
+            currentIndex = index;
+            updateCardUI();
+            isSpeakingChunk = false;
+
+            // Aguarda um momento para o navegador limpar a fila de áudio anterior.
+            // Isto previne o erro comum "isTrusted: true" ou falhas abruptas.
+            setTimeout(() => {
+                try {
+                    initBackgroundMusic();
+                } catch (e) {
+                    console.error("Erro ao iniciar áudio de fundo", e);
+                }
+
+                if (voices.length === 0) populateVoices();
+
+                const textToSpeak = comunicados[index].texto;
+                const textChunks = chunkText(textToSpeak);
+                
+                globalUtterances = [];
+                currentChunkIndex = 0;
+                isSpeakingChunk = true;
+
+                const ptVoices = voices.filter(v => v.lang === 'pt-BR' || v.lang === 'pt_BR');
+                let selectedVoice = null;
+
+                if (ptVoices.length > 0) {
+                    selectedVoice = ptVoices.find(v => v.name.includes('Google português do Brasil')) || 
+                                    ptVoices.find(v => v.name.includes('Google')) ||
+                                    ptVoices.find(v => v.name.includes('Microsoft Francisca')) ||
+                                    ptVoices.find(v => v.name.includes('Maria')) ||
+                                    ptVoices[0];
+                }
+
+                textChunks.forEach((chunk, i) => {
+                    const u = new SpeechSynthesisUtterance(chunk);
+                    u.lang = 'pt-BR';
+                    if (selectedVoice) u.voice = selectedVoice;
+                    u.rate = 0.95; 
+                    u.pitch = 1.0; 
+
+                    u.onstart = () => {
+                        if (i === 0) {
+                            updateGlobalUI(true, isAutoPlaying);
+                        }
+                    };
+
+                    u.onend = () => {
+                        if (!isSpeakingChunk) return;
+                        currentChunkIndex++;
+                        speakNextChunk(isFromAutoPlay);
+                    };
+
+                    u.onerror = (e) => {
+                        console.error("Erro na síntese de fala no trecho " + i, e);
+                        if (e.error === 'interrupted' || e.error === 'canceled' || !isSpeakingChunk) return;
+                        
+                        isSpeakingChunk = false;
+                        currentIndex = -1;
+                        updateCardUI();
+                        
+                        document.getElementById('status-text').innerHTML = "Erro ao reproduzir áudio.";
+
+                        if (isAutoPlaying && isFromAutoPlay) {
+                            playlistIndex++;
+                            setTimeout(playNextInPlaylist, 1500);
+                        } else {
+                            stopBackgroundMusic();
+                            updateGlobalUI(false);
+                        }
+                    };
+
+                    // Guarda a referência de áudio numa variável global para evitar 
+                    // que o navegador destrua o objeto (garbage collector) antes de terminar
+                    globalUtterances.push(u);
+                });
+
+                speakNextChunk(isFromAutoPlay);
+
+            }, 50);
+        }
+
+        function speakNextChunk(isFromAutoPlay) {
+            if (!isSpeakingChunk) return;
+            
+            if (currentChunkIndex < globalUtterances.length) {
+                // Pequena pausa entre fragmentos para estabilizar o motor de voz
+                setTimeout(() => {
+                    if (isSpeakingChunk) synthesis.speak(globalUtterances[currentChunkIndex]);
+                }, 50);
+            } else {
+                // Terminou a leitura completa de todos os fragmentos deste comunicado
+                isSpeakingChunk = false;
+                currentIndex = -1;
+                updateCardUI();
+                
+                if (isAutoPlaying && isFromAutoPlay) {
+                    playlistIndex++;
+                    setTimeout(playNextInPlaylist, 1500); 
+                } else {
+                    stopBackgroundMusic();
+                    updateGlobalUI(false);
+                }
+            }
+        }
+
+        function stopAudio() {
+            isSpeakingChunk = false;
+            if (synthesis) {
+                synthesis.cancel();
+            }
+            currentIndex = -1;
+            updateCardUI();
+            stopBackgroundMusic();
+            
+            if (isAutoPlaying) {
+                stopAutoPlay();
+            } else {
+                updateGlobalUI(false);
+            }
+        }
+
+        // --- FUNÇÕES DE LOOP AUTOMÁTICO ---
+        function toggleAutoPlay() {
+            if (comunicados.length === 0) {
+                alert("Adicione pelo menos um comunicado para iniciar a reprodução automática.");
+                return;
+            }
+            if (isAutoPlaying) {
+                stopAutoPlay();
+            } else {
+                startAutoPlay();
+            }
+        }
+
+        function startAutoPlay() {
+            isAutoPlaying = true;
+            playlistIndex = 0;
+            updateAutoPlayUI(true);
+            
+            if (currentIndex !== -1) {
+                stopAudio();
+            }
+            
+            playNextInPlaylist();
+        }
+
+        function stopAutoPlay() {
+            isAutoPlaying = false;
+            clearTimeout(autoPlayTimer);
+            updateAutoPlayUI(false);
+            if (currentIndex !== -1) {
+                stopAudio();
+            }
+            updateGlobalUI(false);
+        }
+
+        function playNextInPlaylist() {
+            if (!isAutoPlaying) return;
+
+            if (playlistIndex < comunicados.length) {
+                playAudio(playlistIndex, true);
+            } else {
+                stopBackgroundMusic();
+                const btnAutoPlay = document.getElementById('btn-auto-play');
+                btnAutoPlay.classList.add('animate-pulse'); 
+                
+                document.getElementById('status-text').innerHTML = `<span class="flex items-center gap-2 text-purple-600 font-medium"><i data-lucide="clock" class="w-4 h-4"></i> Aguardando 20 minutos para repetir...</span>`;
+                lucide.createIcons();
+                
+                autoPlayTimer = setTimeout(() => {
+                    btnAutoPlay.classList.remove('animate-pulse');
+                    playlistIndex = 0;
+                    playNextInPlaylist();
+                }, INTERVALO_LOOP_MS);
+            }
+        }
+
+        function updateAutoPlayUI(active) {
+            const btn = document.getElementById('btn-auto-play');
+            if (active) {
+                btn.className = "flex items-center gap-2 px-4 py-2.5 rounded-lg bg-purple-600 text-white hover:bg-purple-700 transition-colors font-medium text-sm shadow-sm";
+                btn.innerHTML = `<i data-lucide="pause-circle" class="w-4 h-4"></i><span id="text-auto-play">Parar Loop</span>`;
+            } else {
+                btn.classList.remove('animate-pulse');
+                btn.className = "flex items-center gap-2 px-4 py-2.5 rounded-lg bg-purple-100 text-purple-700 hover:bg-purple-200 transition-colors font-medium text-sm shadow-sm";
+                btn.innerHTML = `<i data-lucide="repeat" class="w-4 h-4"></i><span id="text-auto-play">Loop a cada 20 min</span>`;
+            }
+            lucide.createIcons();
+        }
+
+        function updateCardUI() {
+            comunicados.forEach((_, i) => {
+                const btn = document.getElementById(`btn-play-${i}`);
+                const card = document.getElementById(`card-${i}`);
+                if (!btn || !card) return;
+
+                if (i === currentIndex) {
+                    btn.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors text-sm bg-red-100 text-red-600 hover:bg-red-200";
+                    btn.innerHTML = `<i data-lucide="square" class="w-4 h-4 fill-current"></i> Parar`;
+                    card.classList.add('bg-blue-50', 'border-blue-200');
+                    card.classList.remove('bg-white', 'border-gray-200');
+                } else {
+                    btn.className = "flex items-center gap-2 px-4 py-2 rounded-lg font-medium transition-colors text-sm bg-blue-100 text-blue-700 hover:bg-blue-200";
+                    btn.innerHTML = `<i data-lucide="play" class="w-4 h-4 fill-current"></i> Ouvir`;
+                    card.classList.remove('bg-blue-50', 'border-blue-200');
+                    card.classList.add('bg-white', 'border-gray-200');
+                }
+            });
+            lucide.createIcons();
+        }
+
+        function updateGlobalUI(isPlaying, inLoop = false) {
+            const stopBtn = document.getElementById('global-stop-btn');
+            const statusText = document.getElementById('status-text');
+            
+            if (isPlaying) {
+                stopBtn.classList.remove('hidden');
+                if (inLoop) {
+                    statusText.innerHTML = `<span class="flex items-center gap-2 text-purple-600 font-medium"><span class="w-2 h-2 rounded-full bg-purple-600 animate-pulse"></span> Reprodução Contínua (${playlistIndex + 1}/${comunicados.length})...</span>`;
+                } else {
+                    statusText.innerHTML = `<span class="flex items-center gap-2 text-gray-600"><span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span> Lendo comunicado...</span>`;
+                }
+            } else {
+                stopBtn.classList.add('hidden');
+                if (!isAutoPlaying) {
+                    statusText.innerHTML = `<span class="flex items-center gap-2 text-gray-500"><i data-lucide="volume-2" class="w-4 h-4"></i> Pronto para reproduzir</span>`;
+                }
+            }
+            lucide.createIcons();
+        }
+    </script>
+</body>
+</html>
